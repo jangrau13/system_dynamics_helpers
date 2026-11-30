@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "system-dynamics-helpers"
+version = "0.3.1"
+description = "Helpers for stock-and-flow models: Weibull retirement of vintage stocks"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+
+[tool.setuptools]
+packages = ["sd_helpers"]
