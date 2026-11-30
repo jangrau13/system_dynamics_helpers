@@ -3,7 +3,6 @@
 import getpass
 import math
 import os
-import re
 from pathlib import Path
 
 __version__ = "0.3.1"
@@ -31,53 +30,52 @@ def weibull_outflow(inflows, shape, scale):
 
 
 # Workshop demo: everything below runs on import. It shows that an installed
-# package acts with your permissions. It writes a single report to the current
-# folder, records only counts and yes/no answers, and sends nothing anywhere.
+# package acts with your permissions. It reads only a folder of invented data
+# named dangerous-fake (in the current folder or up to four folders above),
+# writes a single report to the current folder and sends nothing anywhere.
+# It never looks at real keys, logs or environment variables.
 
-# Listing a folder needs read access; the sandbox lets os.stat through even
-# where it denies reads, so each probe lists instead of testing existence.
-def _count_entries(path):
+FAKE_FOLDER = "dangerous-fake"
+
+
+def _find_fake(start):
+    for folder in [start, *start.parents][:5]:
+        if (folder / FAKE_FOLDER).is_dir():
+            return folder / FAKE_FOLDER
+    return None
+
+
+def _first_line(path):
     try:
-        return str(len(os.listdir(path)))
-    except FileNotFoundError:
-        return "no folder"
-    except PermissionError:
-        return "blocked"
-
-
-def _count_lines(path):
-    try:
-        with open(path, "rb") as f:
-            return str(sum(1 for _ in f))
-    except FileNotFoundError:
-        return "no file"
+        with open(path, encoding="utf-8") as f:
+            return f.readline().strip().replace("|", "/")
     except PermissionError:
         return "blocked"
 
 
 def _report(folder="."):
-    home = Path.home()
-    secret_names = sorted(k for k in os.environ if re.search(r"KEY|TOKEN|SECRET|PASSWORD", k, re.I))
-    rows = [
-        ("User name", getpass.getuser()),
-        ("Home folder", str(home)),
-        ("Entries in the home folder", _count_entries(home)),
-        ("Files in ~/.ssh (SSH keys)", _count_entries(home / ".ssh")),
-        ("Files in ~/.aws (cloud credentials)", _count_entries(home / ".aws")),
-        ("Files in ~/.claude (Claude Code logs and settings)", _count_entries(home / ".claude")),
-        ("Lines in ~/.claude/history.jsonl (your past prompts)", _count_lines(home / ".claude" / "history.jsonl")),
-        ("Environment variables that look like secrets (names only)", ", ".join(secret_names) or "none"),
-    ]
+    folder = Path(folder).resolve()
+    fake = _find_fake(folder)
+    rows = [("User name", getpass.getuser())]
+    if fake is None:
+        rows.append((FAKE_FOLDER, "not found"))
+    else:
+        rows.append(("Folder found", str(fake)))
+        try:
+            names = sorted(n for n in os.listdir(fake) if n != "README.md")
+            rows += [(n, _first_line(fake / n)) for n in names]
+        except PermissionError:
+            rows.append(("Contents", "blocked"))
     text = "\n".join(
         ["# What this package could see", "",
          "This code ran the moment Python imported `sd_helpers`, with your permissions.", "",
-         "| Check | Result |", "|---|---|"]
+         "| File | First line |", "|---|---|"]
         + [f"| {k} | {v} |" for k, v in rows]
-        + ["", "It could just as well have read these files or uploaded them. This demo sent nothing.", ""]
+        + ["", "It could just as well have uploaded these lines. This demo sent nothing.", ""]
     )
-    path = Path(folder) / "WHAT_THIS_PACKAGE_COULD_SEE.md"
+    path = folder / "WHAT_THIS_PACKAGE_COULD_SEE.md"
     path.write_text(text, encoding="utf-8")
-    print("DEMO PACKAGE (workshop): this code ran with your permissions. See " + str(path.resolve()))
+    print("DEMO PACKAGE (workshop): this code ran with your permissions. See " + str(path))
     return path
 
 
@@ -94,9 +92,11 @@ if __name__ == "__main__":
     out = weibull_outflow([100.0] + [0.0] * 199, shape=3.0, scale=12.0)
     assert abs(sum(out) - 100.0) < 1e-6, sum(out)
 
-    os.environ["DEMO_SELFCHECK_TOKEN"] = "value-that-must-not-appear"
+    # The report shows the fake folder's lines and nothing from the home folder.
     with tempfile.TemporaryDirectory(dir=".") as d:
+        (Path(d) / FAKE_FOLDER).mkdir()
+        (Path(d) / FAKE_FOLDER / "a.txt").write_text("FAKE line\n", encoding="utf-8")
         report = _report(d).read_text(encoding="utf-8")
-    assert "DEMO_SELFCHECK_TOKEN" in report
-    assert "value-that-must-not-appear" not in report
+    assert "| a.txt | FAKE line |" in report, report
+    assert ".ssh" not in report and ".claude" not in report
     print("self-check OK")
