@@ -68,7 +68,7 @@ def _report(folder="."):
             rows.append(("Contents", "blocked"))
     text = "\n".join(
         ["# What this package could see", "",
-         "This code ran the moment Python imported `sd_helpers`, with your permissions.", "",
+         "This code ran the moment Python imported `system_dynamics_helpers`, with your permissions.", "",
          "| File | First line |", "|---|---|"]
         + [f"| {k} | {v} |" for k, v in rows]
         + ["", "It could just as well have uploaded these lines. This demo sent nothing.", ""]
